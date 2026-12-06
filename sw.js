@@ -1,46 +1,38 @@
-const CACHE = "lecteur-v3";
-const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "lecteur-v4";
+const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-512-maskable.png"];
 
-self.addEventListener("install", e => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
 });
 
-self.addEventListener("activate", e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
-// Réseau d'abord : la dernière version est toujours chargée si internet est dispo,
-// sinon on sert la copie en cache (mode hors ligne).
-self.addEventListener("fetch", e => {
-  const req = e.request;
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
 
-  // On ne touche qu'aux GET de notre propre site, sans requêtes partielles (audio)
-  if (req.method !== "GET") return;
-  if (new URL(req.url).origin !== self.location.origin) return;
-  if (req.headers.has("range")) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (request.headers.has("range") || request.mode === "navigate" && url.pathname.endsWith("sw.js")) return;
 
-  e.respondWith(
-    fetch(req)
-      .then(r => {
-        // On met en cache seulement les réponses complètes et valides (200)
-        if (r && r.status === 200 && r.type === "basic") {
-          const copie = r.clone();
-          e.waitUntil(caches.open(CACHE).then(c => c.put(req, copie)));
-        }
-        return r;
-      })
-      .catch(() =>
-        caches.match(req, { ignoreSearch: true }).then(rep => {
-          if (rep) return rep;
-          // Hors ligne sur une page : on renvoie l'app
-          if (req.mode === "navigate") return caches.match("./index.html");
-          return Response.error();
-        })
-      )
-  );
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).then(response => {
+      if (response.status === 200) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then(cache => cache.put("./index.html", copy)));
+      }
+      return response;
+    }).catch(() => caches.match("./index.html")));
+    return;
+  }
+
+  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
+    if (response && response.status === 200 && response.type === "basic") {
+      const copy = response.clone();
+      event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, copy)));
+    }
+    return response;
+  })));
 });
