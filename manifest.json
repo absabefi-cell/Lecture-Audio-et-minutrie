@@ -7,9 +7,9 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#1a73e8",
-  "lang": "fr-CA",
+  "background_color": "#000000",
+  "theme_color": "#1e3a5f",
+  "lang": "fr",
   "dir": "ltr",
   "categories": ["music", "utilities"],
   "icons": [
